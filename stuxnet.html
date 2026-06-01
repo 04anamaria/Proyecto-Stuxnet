@@ -1,0 +1,1951 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stuxnet — Análisis del Ataque Cibernético e Infraestructura Crítica</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.44.0/tabler-icons.min.css">
+<style>
+/* ══════════════════════════════════════════════════════════
+   DESIGN SYSTEM
+   Palette: deep obsidian + blood-red accent + ice-white
+   Inspired by the Cold War / cyber-thriller aesthetic
+   —— Fonts: Syne (display), Source Code Pro (mono), Inter (body)
+══════════════════════════════════════════════════════════ */
+@import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Source+Code+Pro:wght@400;600&family=Inter:wght@400;500;600&display=swap');
+
+:root {
+  --bg:         #08090d;
+  --bg2:        #0d0f15;
+  --bg3:        #12141c;
+  --bg4:        #181a24;
+  --red:        #e8294a;
+  --red-dim:    rgba(232,41,74,0.18);
+  --red-glow:   rgba(232,41,74,0.35);
+  --amber:      #f5a623;
+  --ice:        #a8d4f0;
+  --teal:       #00c9a7;
+  --steel:      #6b7fa8;
+  --steel2:     #3a4460;
+  --white:      #f0f4ff;
+  --dim:        #606880;
+  --dim2:       #3a4050;
+  --border:     rgba(100,120,180,0.15);
+  --border2:    rgba(100,120,180,0.25);
+  --font-h:     'Syne', sans-serif;
+  --font-b:     'Inter', sans-serif;
+  --font-m:     'Source Code Pro', monospace;
+  --radius:     8px;
+  --card-bg:    rgba(255,255,255,0.025);
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html { scroll-behavior: smooth; }
+
+body {
+  font-family: var(--font-b);
+  background: var(--bg);
+  color: var(--white);
+  line-height: 1.6;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ── NOISE TEXTURE OVERLAY ── */
+body::after {
+  content: '';
+  position: fixed; inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
+  pointer-events: none;
+  z-index: 9999;
+  opacity: 0.4;
+}
+
+/* ══════════════════════════════════
+   PROGRESS BAR (top)
+══════════════════════════════════ */
+#progress-bar {
+  position: fixed; top: 0; left: 0; z-index: 10000;
+  height: 2px;
+  background: linear-gradient(90deg, var(--red), var(--amber));
+  width: 0%;
+  transition: width 0.1s linear;
+  box-shadow: 0 0 10px var(--red-glow);
+}
+
+/* ══════════════════════════════════
+   NAV
+══════════════════════════════════ */
+.topnav {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 1000;
+  height: 52px;
+  background: rgba(8,9,13,0.85);
+  backdrop-filter: blur(16px);
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center;
+  padding: 0 2rem; gap: 0;
+}
+
+.nav-brand {
+  font-family: var(--font-h);
+  font-size: 13px; font-weight: 800;
+  letter-spacing: 2px; text-transform: uppercase;
+  color: var(--red);
+  margin-right: auto;
+  display: flex; align-items: center; gap: 8px;
+}
+.nav-brand .dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--red);
+  animation: pulse 2s infinite;
+}
+@keyframes pulse {
+  0%, 100% { box-shadow: 0 0 0 0 var(--red-glow); }
+  50% { box-shadow: 0 0 0 5px transparent; }
+}
+
+.nav-links {
+  display: flex; gap: 0;
+}
+
+.nav-link {
+  padding: 0 1.2rem; height: 52px;
+  font-family: var(--font-h); font-size: 11px; font-weight: 600;
+  letter-spacing: 1.5px; text-transform: uppercase;
+  color: var(--steel); border: none; background: none;
+  cursor: pointer; position: relative;
+  border-bottom: 2px solid transparent;
+  transition: all 0.2s;
+  display: flex; align-items: center; gap: 6px;
+}
+.nav-link.active {
+  color: var(--white);
+  border-bottom-color: var(--red);
+}
+.nav-link:hover:not(.active) {
+  color: var(--white);
+  background: rgba(255,255,255,0.03);
+}
+.nav-num {
+  font-family: var(--font-m);
+  font-size: 9px;
+  color: var(--red);
+  opacity: 0.6;
+}
+.nav-link.active .nav-num { opacity: 1; }
+
+/* ══════════════════════════════════
+   SECTIONS
+══════════════════════════════════ */
+.section {
+  min-height: 100vh;
+  padding: 80px 0 60px;
+  position: relative;
+  overflow: hidden;
+}
+
+.container {
+  max-width: 1060px;
+  margin: 0 auto;
+  padding: 0 2rem;
+}
+
+/* ── SECTION HEADINGS ── */
+.section-eyebrow {
+  font-family: var(--font-m);
+  font-size: 11px; letter-spacing: 3px; text-transform: uppercase;
+  color: var(--red);
+  display: flex; align-items: center; gap: 10px;
+  margin-bottom: 0.75rem;
+}
+.section-eyebrow::before {
+  content: ''; width: 24px; height: 1px; background: var(--red);
+}
+
+.section-title {
+  font-family: var(--font-h);
+  font-size: clamp(28px, 4vw, 48px);
+  font-weight: 800; line-height: 1.1;
+  margin-bottom: 1rem;
+}
+
+.section-subtitle {
+  font-size: 16px; color: var(--steel);
+  max-width: 640px; line-height: 1.7;
+  margin-bottom: 3rem;
+}
+
+/* ══════════════════════════════════
+   CARDS
+══════════════════════════════════ */
+.card {
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.5rem;
+  position: relative;
+  transition: border-color 0.25s, transform 0.25s, box-shadow 0.25s;
+  overflow: hidden;
+}
+
+.card::before {
+  content: '';
+  position: absolute; top: 0; left: 0; right: 0; height: 1px;
+  background: linear-gradient(90deg, transparent, var(--border2), transparent);
+  transition: background 0.25s;
+}
+
+.card:hover {
+  border-color: var(--border2);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+}
+
+.card:hover::before {
+  background: linear-gradient(90deg, transparent, var(--red-glow), transparent);
+}
+
+.card-icon {
+  width: 40px; height: 40px; border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  margin-bottom: 1rem; font-size: 20px;
+}
+
+.card-title {
+  font-family: var(--font-h);
+  font-size: 14px; font-weight: 700;
+  letter-spacing: 0.5px;
+  margin-bottom: 0.5rem;
+}
+
+.card-text {
+  font-size: 13px; color: var(--steel);
+  line-height: 1.65;
+}
+
+/* ── GRID LAYOUTS ── */
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
+.grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; }
+
+/* ── STAT NUMBERS ── */
+.stat-big {
+  font-family: var(--font-h);
+  font-size: clamp(32px, 5vw, 54px);
+  font-weight: 800; line-height: 1;
+  margin-bottom: 0.25rem;
+}
+
+.stat-label {
+  font-family: var(--font-m);
+  font-size: 10px; letter-spacing: 2px; text-transform: uppercase;
+  color: var(--steel);
+}
+
+/* ── TAGS ── */
+.tag {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-family: var(--font-m); font-size: 10px;
+  padding: 3px 10px; border-radius: 3px;
+  border: 1px solid; margin: 2px;
+}
+.tag-red { background: var(--red-dim); color: var(--red); border-color: var(--red-glow); }
+.tag-teal { background: rgba(0,201,167,0.1); color: var(--teal); border-color: rgba(0,201,167,0.3); }
+.tag-amber { background: rgba(245,166,35,0.1); color: var(--amber); border-color: rgba(245,166,35,0.3); }
+.tag-steel { background: rgba(107,127,168,0.1); color: var(--ice); border-color: rgba(107,127,168,0.3); }
+
+/* ── DIVIDER ── */
+.divider {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--border2), transparent);
+  margin: 2rem 0;
+}
+
+/* ── INLINE HIGHLIGHT ── */
+.hl { color: var(--white); font-weight: 600; }
+.hl-red { color: var(--red); font-weight: 600; }
+.hl-amber { color: var(--amber); font-weight: 600; }
+.hl-teal { color: var(--teal); font-weight: 600; }
+
+/* ── CODE INLINE ── */
+code {
+  font-family: var(--font-m); font-size: 11px;
+  background: rgba(100,120,180,0.12);
+  color: var(--ice);
+  padding: 2px 6px; border-radius: 3px;
+}
+
+/* ── SCROLL ANIMATE ── */
+.reveal {
+  opacity: 0;
+  transform: translateY(24px);
+  transition: opacity 0.6s ease, transform 0.6s ease;
+}
+.reveal.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+.reveal-delay-1 { transition-delay: 0.1s; }
+.reveal-delay-2 { transition-delay: 0.2s; }
+.reveal-delay-3 { transition-delay: 0.3s; }
+.reveal-delay-4 { transition-delay: 0.4s; }
+.reveal-delay-5 { transition-delay: 0.5s; }
+
+/* ══════════════════════════════════
+   HERO
+══════════════════════════════════ */
+#hero {
+  min-height: 100vh;
+  display: flex; flex-direction: column; justify-content: center;
+  padding: 80px 0 60px;
+  position: relative;
+  overflow: hidden;
+}
+
+/* Animated grid background */
+#hero::before {
+  content: '';
+  position: absolute; inset: 0;
+  background-image:
+    linear-gradient(var(--border) 1px, transparent 1px),
+    linear-gradient(90deg, var(--border) 1px, transparent 1px);
+  background-size: 60px 60px;
+  mask-image: radial-gradient(ellipse 80% 60% at 50% 50%, black 30%, transparent 100%);
+  animation: grid-drift 20s ease-in-out infinite alternate;
+}
+@keyframes grid-drift {
+  from { transform: translateY(0); }
+  to   { transform: translateY(-30px); }
+}
+
+/* Red glow orb */
+#hero::after {
+  content: '';
+  position: absolute;
+  top: 50%; left: 50%; transform: translate(-50%, -60%);
+  width: 600px; height: 600px;
+  background: radial-gradient(circle, rgba(232,41,74,0.07) 0%, transparent 70%);
+  pointer-events: none;
+}
+
+.hero-badge {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-family: var(--font-m);
+  font-size: 10px; letter-spacing: 2px; text-transform: uppercase;
+  color: var(--red);
+  border: 1px solid var(--red-glow);
+  background: var(--red-dim);
+  padding: 6px 14px; border-radius: 4px;
+  margin-bottom: 1.5rem;
+}
+
+.hero-badge .pulse-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--red);
+  animation: pulse 1.5s infinite;
+}
+
+.hero-title {
+  font-family: var(--font-h);
+  font-size: clamp(36px, 5.5vw, 68px);
+  font-weight: 800; line-height: 1.0;
+  letter-spacing: -1px;
+  margin-bottom: 1rem;
+}
+
+.hero-title .title-main {
+  display: block;
+  color: var(--white);
+}
+.hero-title .title-sub {
+  display: block;
+  background: linear-gradient(135deg, var(--red) 0%, var(--amber) 100%);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.hero-question {
+  font-family: var(--font-m);
+  font-size: 13px; color: var(--steel);
+  border-left: 2px solid var(--red);
+  padding-left: 1rem; margin: 1.5rem 0 2rem;
+  line-height: 1.7; max-width: 700px;
+}
+
+.hero-authors {
+  font-family: var(--font-m);
+  font-size: 11px; letter-spacing: 2px;
+  color: var(--amber);
+  text-transform: uppercase;
+  margin-bottom: 0.5rem;
+}
+
+.hero-meta {
+  font-size: 12px; color: var(--dim);
+  display: flex; gap: 1.5rem; flex-wrap: wrap;
+}
+
+.hero-meta-item { display: flex; align-items: center; gap: 5px; }
+.hero-meta-item i { color: var(--steel); font-size: 13px; }
+
+.hero-scroll-cue {
+  position: absolute; bottom: 2rem; left: 50%; transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  color: var(--dim); font-size: 10px; font-family: var(--font-m);
+  letter-spacing: 2px; text-transform: uppercase;
+  animation: float 3s ease-in-out infinite;
+  cursor: pointer;
+}
+@keyframes float {
+  0%, 100% { transform: translateX(-50%) translateY(0); }
+  50% { transform: translateX(-50%) translateY(6px); }
+}
+.scroll-line {
+  width: 1px; height: 36px;
+  background: linear-gradient(to bottom, var(--red), transparent);
+}
+
+/* Hero stats strip */
+.hero-stats {
+  display: flex; gap: 0;
+  margin-top: 3rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.hero-stat-item {
+  flex: 1; padding: 1.2rem 1rem;
+  border-right: 1px solid var(--border);
+  text-align: center;
+  position: relative;
+  transition: background 0.2s;
+}
+.hero-stat-item:last-child { border-right: none; }
+.hero-stat-item:hover { background: var(--red-dim); }
+.hero-stat-num {
+  font-family: var(--font-h);
+  font-size: 26px; font-weight: 800;
+  line-height: 1;
+  margin-bottom: 4px;
+}
+.hero-stat-lbl {
+  font-family: var(--font-m);
+  font-size: 9px; letter-spacing: 1.5px;
+  text-transform: uppercase; color: var(--steel);
+}
+
+/* ══════════════════════════════════
+   SECTION 1 — PROBLEMA
+══════════════════════════════════ */
+#problema {
+  background: linear-gradient(180deg, var(--bg) 0%, var(--bg2) 100%);
+}
+
+.problem-hero-card {
+  background: linear-gradient(135deg, rgba(232,41,74,0.08) 0%, rgba(0,0,0,0) 60%);
+  border: 1px solid var(--red-glow);
+  border-radius: var(--radius);
+  padding: 2rem;
+  margin-bottom: 2rem;
+  position: relative; overflow: hidden;
+}
+.problem-hero-card::after {
+  content: 'STUXNET';
+  position: absolute; right: -10px; bottom: -20px;
+  font-family: var(--font-h);
+  font-size: 100px; font-weight: 800;
+  color: rgba(232,41,74,0.04);
+  letter-spacing: -4px; pointer-events: none;
+  user-select: none;
+}
+
+/* Timeline */
+.timeline { position: relative; padding-left: 2rem; }
+.timeline::before {
+  content: '';
+  position: absolute; left: 7px; top: 0; bottom: 0;
+  width: 1px;
+  background: linear-gradient(to bottom, var(--red), var(--red-glow), transparent);
+}
+
+.timeline-item {
+  position: relative; margin-bottom: 1.5rem;
+  cursor: pointer;
+}
+.timeline-dot {
+  position: absolute; left: -2rem; top: 4px;
+  width: 14px; height: 14px; border-radius: 50%;
+  border: 2px solid var(--red);
+  background: var(--bg);
+  transition: all 0.2s;
+}
+.timeline-item:hover .timeline-dot {
+  background: var(--red);
+  box-shadow: 0 0 12px var(--red-glow);
+}
+.timeline-date {
+  font-family: var(--font-m);
+  font-size: 10px; letter-spacing: 2px;
+  color: var(--red); margin-bottom: 3px;
+  text-transform: uppercase;
+}
+.timeline-title {
+  font-family: var(--font-h);
+  font-size: 14px; font-weight: 700;
+  margin-bottom: 4px;
+}
+.timeline-desc {
+  font-size: 13px; color: var(--steel); line-height: 1.6;
+}
+
+/* Attack anatomy */
+.anatomy-grid {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px;
+  background: var(--border); border-radius: var(--radius);
+  overflow: hidden;
+}
+.anatomy-cell {
+  background: var(--bg2);
+  padding: 1.25rem; text-align: center;
+  transition: background 0.2s;
+}
+.anatomy-cell:hover { background: var(--bg3); }
+.anatomy-cell-icon {
+  font-size: 28px; margin-bottom: 0.5rem;
+  color: var(--red);
+}
+.anatomy-cell-num {
+  font-family: var(--font-h); font-size: 22px; font-weight: 800;
+  line-height: 1; margin-bottom: 4px;
+}
+.anatomy-cell-label {
+  font-size: 11px; color: var(--steel);
+  font-family: var(--font-m); letter-spacing: 0.5px;
+}
+
+/* Expandable cards */
+.expandable { cursor: pointer; }
+.expandable .expand-header {
+  display: flex; align-items: center; justify-content: space-between;
+}
+.expand-toggle {
+  width: 24px; height: 24px; border-radius: 4px;
+  border: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: center;
+  color: var(--steel); font-size: 14px;
+  transition: all 0.2s; flex-shrink: 0;
+}
+.expandable.open .expand-toggle {
+  border-color: var(--red-glow); color: var(--red);
+  background: var(--red-dim);
+  transform: rotate(45deg);
+}
+.expand-body {
+  max-height: 0; overflow: hidden;
+  transition: max-height 0.4s ease, padding 0.3s ease;
+}
+.expandable.open .expand-body {
+  max-height: 600px;
+  padding-top: 1rem;
+}
+
+/* ══════════════════════════════════
+   SECTION 2 — METODOLOGÍA
+══════════════════════════════════ */
+#metodologia {
+  background: var(--bg2);
+}
+
+/* PRISMA flow */
+.prisma-flow {
+  display: flex; flex-direction: column; gap: 0;
+  position: relative;
+}
+.prisma-step {
+  display: flex; gap: 1.5rem; align-items: flex-start;
+  padding: 1.5rem;
+  background: var(--bg3); border: 1px solid var(--border);
+  border-radius: var(--radius);
+  margin-bottom: 0;
+  position: relative;
+  cursor: pointer;
+  transition: all 0.25s;
+}
+.prisma-step:not(:last-child)::after {
+  content: '';
+  position: absolute; left: 2.8rem; bottom: -20px;
+  width: 1px; height: 20px;
+  background: linear-gradient(to bottom, var(--border2), transparent);
+  z-index: 1;
+}
+.prisma-step:not(:last-child) { margin-bottom: 20px; }
+
+.prisma-step:hover, .prisma-step.active-step {
+  border-color: var(--red-glow);
+  background: linear-gradient(135deg, rgba(232,41,74,0.06) 0%, var(--bg3) 100%);
+}
+.prisma-step-num {
+  width: 44px; height: 44px; flex-shrink: 0;
+  border-radius: 10px;
+  border: 1px solid var(--border2);
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--font-h); font-size: 18px; font-weight: 800;
+  color: var(--red);
+  background: var(--red-dim);
+  transition: all 0.2s;
+}
+.prisma-step:hover .prisma-step-num,
+.prisma-step.active-step .prisma-step-num {
+  background: var(--red);
+  color: var(--white);
+  box-shadow: 0 0 20px var(--red-glow);
+}
+.prisma-step-content { flex: 1; }
+.prisma-step-phase {
+  font-family: var(--font-m); font-size: 10px;
+  letter-spacing: 2px; text-transform: uppercase;
+  color: var(--red); margin-bottom: 4px;
+}
+.prisma-step-title {
+  font-family: var(--font-h); font-size: 16px; font-weight: 700;
+  margin-bottom: 4px;
+}
+.prisma-step-desc { font-size: 13px; color: var(--steel); line-height: 1.6; }
+.prisma-step-count {
+  font-family: var(--font-h); font-size: 28px; font-weight: 800;
+  color: var(--white); text-align: right; flex-shrink: 0;
+  line-height: 1;
+}
+.prisma-step-count small {
+  display: block; font-size: 10px; font-family: var(--font-m);
+  font-weight: 400; color: var(--steel); letter-spacing: 1px;
+  text-transform: uppercase; margin-top: 2px;
+}
+
+/* Criteria table */
+.criteria-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 1px;
+  background: var(--border); border-radius: var(--radius);
+  overflow: hidden;
+}
+.criteria-col { background: var(--bg3); padding: 1.5rem; }
+.criteria-header {
+  font-family: var(--font-m); font-size: 10px;
+  letter-spacing: 2px; text-transform: uppercase;
+  margin-bottom: 1rem; padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--border);
+}
+.criteria-item {
+  display: flex; align-items: flex-start; gap: 8px;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid rgba(255,255,255,0.03);
+  font-size: 13px; color: var(--steel); line-height: 1.5;
+}
+.criteria-item:last-child { border-bottom: none; }
+.criteria-item i { flex-shrink: 0; margin-top: 2px; font-size: 14px; }
+
+/* Variables */
+.variable-card {
+  background: var(--bg3); border: 1px solid var(--border);
+  border-radius: var(--radius); overflow: hidden;
+}
+.variable-header {
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: 0.75rem;
+}
+.variable-label {
+  font-family: var(--font-m); font-size: 10px;
+  letter-spacing: 2px; text-transform: uppercase;
+}
+.variable-body { padding: 1.25rem; }
+
+/* Search strategy */
+.search-query {
+  background: rgba(0,0,0,0.4);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--teal);
+  border-radius: var(--radius);
+  padding: 0.75rem 1rem;
+  font-family: var(--font-m); font-size: 11px;
+  color: var(--teal); line-height: 1.8;
+  margin-bottom: 0.5rem;
+}
+
+/* ══════════════════════════════════
+   SECTION 3 — RESULTADOS
+══════════════════════════════════ */
+#resultados {
+  background: linear-gradient(180deg, var(--bg2) 0%, var(--bg) 100%);
+}
+
+/* Animated counter */
+.counter-card {
+  background: var(--bg3); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 1.5rem;
+  text-align: center; overflow: hidden; position: relative;
+  transition: all 0.25s;
+}
+.counter-card:hover {
+  border-color: var(--border2);
+  transform: translateY(-3px);
+  box-shadow: 0 12px 40px rgba(0,0,0,0.5);
+}
+.counter-glow {
+  position: absolute; inset: 0;
+  opacity: 0; transition: opacity 0.3s;
+  pointer-events: none;
+}
+.counter-card:hover .counter-glow { opacity: 1; }
+
+.counter-num {
+  font-family: var(--font-h);
+  font-size: 42px; font-weight: 800;
+  line-height: 1; margin-bottom: 0.5rem;
+}
+.counter-desc {
+  font-size: 12px; color: var(--steel);
+  line-height: 1.5;
+}
+
+/* Bar chart */
+.bar-chart { display: flex; flex-direction: column; gap: 10px; }
+.bar-item { display: flex; align-items: center; gap: 12px; }
+.bar-label {
+  font-family: var(--font-m); font-size: 10px;
+  letter-spacing: 1px; text-transform: uppercase;
+  color: var(--steel); min-width: 130px; text-align: right;
+  flex-shrink: 0;
+}
+.bar-track {
+  flex: 1; height: 6px; background: rgba(255,255,255,0.05);
+  border-radius: 3px; overflow: hidden;
+}
+.bar-fill {
+  height: 100%; border-radius: 3px;
+  width: 0%;
+  transition: width 1.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.bar-value {
+  font-family: var(--font-m); font-size: 12px;
+  font-weight: 600; min-width: 40px;
+}
+
+/* Impact matrix */
+.impact-table {
+  width: 100%; border-collapse: collapse;
+  font-size: 13px;
+}
+.impact-table th {
+  background: var(--bg4); padding: 10px 14px;
+  font-family: var(--font-m); font-size: 10px;
+  letter-spacing: 1.5px; text-transform: uppercase;
+  color: var(--steel); font-weight: 400;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+.impact-table td {
+  padding: 10px 14px;
+  border-bottom: 1px solid rgba(255,255,255,0.03);
+  color: var(--steel); vertical-align: middle;
+}
+.impact-table tr:hover td { background: rgba(255,255,255,0.02); }
+.impact-table td:first-child { color: var(--white); font-weight: 500; }
+.badge-value {
+  display: inline-flex; align-items: center;
+  background: var(--red-dim);
+  color: var(--red); border: 1px solid var(--red-glow);
+  padding: 2px 8px; border-radius: 3px;
+  font-family: var(--font-m); font-size: 11px; font-weight: 600;
+}
+
+/* DOFA */
+.dofa-grid {
+  display: grid; grid-template-columns: 1fr 1fr;
+  grid-template-rows: auto auto;
+  gap: 1px; background: var(--border);
+  border-radius: var(--radius); overflow: hidden;
+}
+.dofa-cell {
+  background: var(--bg3); padding: 1.5rem;
+}
+.dofa-cell-header {
+  font-family: var(--font-h); font-size: 12px; font-weight: 700;
+  letter-spacing: 1px; text-transform: uppercase;
+  display: flex; align-items: center; gap: 8px;
+  margin-bottom: 1rem; padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+.dofa-item {
+  display: flex; align-items: flex-start; gap: 8px;
+  margin-bottom: 0.6rem; font-size: 12px;
+  color: var(--steel); line-height: 1.5;
+}
+.dofa-item i { flex-shrink: 0; margin-top: 2px; font-size: 13px; }
+
+/* Radar chart canvas */
+#radarChart {
+  display: block; margin: 0 auto;
+}
+
+/* Findings */
+.finding-item {
+  display: flex; gap: 1rem; padding: 1rem;
+  background: var(--bg3); border: 1px solid var(--border);
+  border-radius: var(--radius); margin-bottom: 0.75rem;
+  transition: all 0.2s; cursor: pointer;
+}
+.finding-item:hover {
+  border-color: var(--red-glow);
+  background: linear-gradient(135deg, rgba(232,41,74,0.04) 0%, var(--bg3) 100%);
+}
+.finding-num {
+  width: 32px; height: 32px; flex-shrink: 0;
+  border-radius: 6px; background: var(--red-dim);
+  border: 1px solid var(--red-glow);
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--font-h); font-size: 14px; font-weight: 800;
+  color: var(--red); margin-top: 2px;
+}
+.finding-content { flex: 1; }
+.finding-title {
+  font-family: var(--font-h); font-size: 13px; font-weight: 700;
+  margin-bottom: 4px;
+}
+.finding-desc { font-size: 12px; color: var(--steel); line-height: 1.6; }
+
+/* Conclusions */
+.conclusion-item {
+  padding: 1.5rem; background: var(--bg3);
+  border: 1px solid var(--border); border-radius: var(--radius);
+  margin-bottom: 1rem; position: relative; overflow: hidden;
+}
+.conclusion-item::before {
+  content: '';
+  position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+}
+.conclusion-oe { font-family: var(--font-m); font-size: 10px; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 4px; }
+.conclusion-text { font-size: 13px; color: var(--steel); line-height: 1.7; }
+
+/* ── PROGRESS BARS IN SECTION ── */
+.prog-row { margin-bottom: 1rem; }
+.prog-label { font-size: 12px; color: var(--steel); margin-bottom: 4px; display: flex; justify-content: space-between; }
+.prog-track { height: 5px; background: rgba(255,255,255,0.05); border-radius: 3px; overflow: hidden; }
+.prog-fill-anim {
+  height: 100%; border-radius: 3px; width: 0%;
+  transition: width 1.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* ══════════════════════════════════
+   FOOTER
+══════════════════════════════════ */
+.footer {
+  background: var(--bg2);
+  border-top: 1px solid var(--border);
+  padding: 2rem;
+  text-align: center;
+}
+.footer-title {
+  font-family: var(--font-h); font-size: 11px; font-weight: 700;
+  letter-spacing: 3px; text-transform: uppercase;
+  color: var(--steel); margin-bottom: 0.5rem;
+}
+.footer-keywords {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 6px;
+  margin-bottom: 1rem;
+}
+.footer-credit {
+  font-family: var(--font-m); font-size: 11px;
+  color: var(--dim); letter-spacing: 1px;
+}
+
+/* ══════════════════════════════════
+   TOOLTIP
+══════════════════════════════════ */
+.tooltip-wrapper { position: relative; display: inline-flex; }
+.tooltip-box {
+  position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%);
+  background: var(--bg4); border: 1px solid var(--border2);
+  border-radius: 6px; padding: 8px 12px;
+  font-size: 12px; color: var(--white); white-space: nowrap;
+  pointer-events: none; opacity: 0; transition: opacity 0.2s;
+  z-index: 100;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+}
+.tooltip-box::after {
+  content: ''; position: absolute; top: 100%; left: 50%; transform: translateX(-50%);
+  border: 5px solid transparent; border-top-color: var(--border2);
+}
+.tooltip-wrapper:hover .tooltip-box { opacity: 1; }
+
+/* ══════════════════════════════════
+   RESPONSIVE
+══════════════════════════════════ */
+@media (max-width: 768px) {
+  .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+  .anatomy-grid { grid-template-columns: 1fr 1fr; }
+  .criteria-grid { grid-template-columns: 1fr; }
+  .dofa-grid { grid-template-columns: 1fr; }
+  .hero-stats { flex-direction: column; }
+  .hero-stat-item { border-right: none; border-bottom: 1px solid var(--border); }
+  .hero-stat-item:last-child { border-bottom: none; }
+  .topnav { padding: 0 1rem; }
+  .nav-link { padding: 0 0.6rem; font-size: 9px; }
+  .container { padding: 0 1rem; }
+  .prisma-step { flex-wrap: wrap; }
+  .prisma-step-count { order: -1; }
+  .bar-label { min-width: 90px; font-size: 9px; }
+}
+
+@media (max-width: 480px) {
+  .anatomy-grid { grid-template-columns: 1fr; }
+  .hero-title { font-size: 28px; }
+  .nav-num { display: none; }
+}
+
+/* ── CUSTOM SCROLLBAR ── */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--dim2); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--steel2); }
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════
+     PROGRESS BAR
+══════════════════════════════════ -->
+<div id="progress-bar"></div>
+
+<!-- ═══════════════════════════════
+     NAVIGATION
+══════════════════════════════════ -->
+<nav class="topnav">
+  <div class="nav-brand">
+    <span class="dot"></span>
+    STUXNET
+  </div>
+  <div class="nav-links">
+    <button class="nav-link active" onclick="scrollToSection('hero')">
+      <span class="nav-num">00</span> Inicio
+    </button>
+    <button class="nav-link" onclick="scrollToSection('problema')">
+      <span class="nav-num">01</span> Problema
+    </button>
+    <button class="nav-link" onclick="scrollToSection('metodologia')">
+      <span class="nav-num">02</span> Metodología
+    </button>
+    <button class="nav-link" onclick="scrollToSection('resultados')">
+      <span class="nav-num">03</span> Resultados
+    </button>
+  </div>
+</nav>
+
+<!-- ═══════════════════════════════
+     HERO
+══════════════════════════════════ -->
+<section id="hero" class="section">
+  <div class="container">
+
+    <div class="hero-badge reveal">
+      <span class="pulse-dot"></span>
+      Investigación en Ciberseguridad Industrial · 2024–2025
+    </div>
+
+    <h1 class="hero-title reveal reveal-delay-1">
+      <span class="title-main">Análisis del Ataque</span>
+      <span class="title-sub">Cibernético Stuxnet</span>
+    </h1>
+
+    <div class="hero-question reveal reveal-delay-2">
+      ¿De qué manera el malware Stuxnet logró comprometer sistemas de control industrial
+      y qué implicaciones tuvo para la seguridad de las infraestructuras críticas?
+    </div>
+
+    <div class="hero-authors reveal reveal-delay-3">Ana María Godoy Andrade &nbsp;·&nbsp; Juliana Lara</div>
+    <div class="hero-meta reveal reveal-delay-3">
+      <span class="hero-meta-item"><i class="ti ti-book"></i> Enfoque mixto (cualitativo–cuantitativo)</span>
+      <span class="hero-meta-item"><i class="ti ti-layout-list"></i> Diseño no experimental</span>
+      <span class="hero-meta-item"><i class="ti ti-search"></i> Revisión sistemática PRISMA</span>
+      <span class="hero-meta-item"><i class="ti ti-files"></i> 35 documentos analizados</span>
+    </div>
+
+    <div class="hero-stats reveal reveal-delay-4">
+      <div class="hero-stat-item">
+        <div class="tooltip-wrapper">
+          <div class="hero-stat-num" style="color:var(--red)">~1.000</div>
+          <div class="tooltip-box">Centrifugadoras destruidas en la planta de Natanz, Irán</div>
+        </div>
+        <div class="hero-stat-lbl">Centrifugadoras destruidas</div>
+      </div>
+      <div class="hero-stat-item">
+        <div class="tooltip-wrapper">
+          <div class="hero-stat-num" style="color:var(--amber)">4</div>
+          <div class="tooltip-box">Vulnerabilidades zero-day explotadas simultáneamente — un récord histórico</div>
+        </div>
+        <div class="hero-stat-lbl">Zero-days explotados</div>
+      </div>
+      <div class="hero-stat-item">
+        <div class="tooltip-wrapper">
+          <div class="hero-stat-num" style="color:var(--teal)">155</div>
+          <div class="tooltip-box">Países afectados por la propagación del malware (60% de los casos: Irán)</div>
+        </div>
+        <div class="hero-stat-lbl">Países afectados</div>
+      </div>
+      <div class="hero-stat-item">
+        <div class="tooltip-wrapper">
+          <div class="hero-stat-num" style="color:var(--ice)">18-24</div>
+          <div class="tooltip-box">Meses de retraso estimado al programa nuclear iraní</div>
+        </div>
+        <div class="hero-stat-lbl">Meses de retraso nuclear</div>
+      </div>
+    </div>
+
+  </div>
+  <div class="hero-scroll-cue" onclick="scrollToSection('problema')">
+    <div class="scroll-line"></div>
+    Explorar
+  </div>
+</section>
+
+<!-- ═══════════════════════════════
+     SECTION 1 — PROBLEMA
+══════════════════════════════════ -->
+<section id="problema" class="section">
+  <div class="container">
+
+    <div class="reveal">
+      <div class="section-eyebrow">01 · Problema de Investigación</div>
+      <h2 class="section-title">El Primer <span style="color:var(--red)">Ciberarma</span><br>Industrial del Mundo</h2>
+      <p class="section-subtitle">
+        En 2010, el mundo descubrió que los conflictos del siglo XXI podían librase sin disparar un solo proyectil.
+        Stuxnet demostró que un software podía cruzar la barrera entre el mundo digital y el físico, destruyendo
+        infraestructura real y alterando el equilibrio geopolítico global.
+      </p>
+    </div>
+
+    <!-- Context hero card -->
+    <div class="problem-hero-card reveal">
+      <div style="display:flex; align-items:flex-start; gap:1.5rem; flex-wrap:wrap;">
+        <div style="flex:1; min-width:280px;">
+          <div class="section-eyebrow" style="margin-bottom:0.5rem">Contexto del Problema</div>
+          <p style="font-size:14px; color:var(--steel); line-height:1.75; margin-bottom:1rem;">
+            Antes de Stuxnet, la seguridad industrial se basaba en el principio de
+            <span class="hl">aislamiento físico ("air gap")</span>: si un sistema no estaba conectado a internet,
+            se consideraba seguro. Este paradigma fue destruido en 2010.
+          </p>
+          <p style="font-size:14px; color:var(--steel); line-height:1.75;">
+            Los Sistemas de Control Industrial (<span class="hl">ICS/SCADA</span>) y los Controladores
+            Lógicos Programables (<span class="hl">PLC</span>) que operan plantas nucleares, redes eléctricas
+            y sistemas de agua, quedaron expuestos como objetivos vulnerables de ciberataques con
+            <span class="hl-red">consecuencias físicas reales</span>.
+          </p>
+        </div>
+        <div style="min-width:220px;">
+          <div style="margin-bottom:0.75rem;">
+            <div class="tag tag-red"><i class="ti ti-alert-triangle" style="font-size:10px"></i> Tipo de amenaza</div>
+            <div style="margin-top:6px; font-family:var(--font-h); font-size:15px; font-weight:700;">APT — Amenaza Persistente Avanzada</div>
+          </div>
+          <div style="margin-bottom:0.75rem;">
+            <div class="tag tag-amber"><i class="ti ti-target" style="font-size:10px"></i> Objetivo</div>
+            <div style="margin-top:6px; font-size:13px; color:var(--steel);">Planta nuclear de Natanz, Irán.<br>PLC Siemens S7-315 / S7-417</div>
+          </div>
+          <div>
+            <div class="tag tag-teal"><i class="ti ti-calendar" style="font-size:10px"></i> Descubierto</div>
+            <div style="margin-top:6px; font-size:13px; color:var(--steel);">Junio 2010 — VirusBlokAda (Bielorrusia)</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Anatomy of the attack -->
+    <div class="reveal" style="margin-bottom:1.5rem;">
+      <div class="section-eyebrow" style="margin-bottom:1rem;">Anatomía del Ataque</div>
+      <div class="anatomy-grid">
+        <div class="anatomy-cell">
+          <div class="anatomy-cell-icon"><i class="ti ti-bug"></i></div>
+          <div class="anatomy-cell-num" style="color:var(--red)">~500KB</div>
+          <div class="anatomy-cell-label">Tamaño del código<br>(sin precedente)</div>
+        </div>
+        <div class="anatomy-cell">
+          <div class="anatomy-cell-icon"><i class="ti ti-shield-x" style="color:var(--amber)"></i></div>
+          <div class="anatomy-cell-num" style="color:var(--amber)">4</div>
+          <div class="anatomy-cell-label">Vulnerabilidades<br>zero-day en Windows</div>
+        </div>
+        <div class="anatomy-cell">
+          <div class="anatomy-cell-icon"><i class="ti ti-usb" style="color:var(--teal)"></i></div>
+          <div class="anatomy-cell-num" style="color:var(--teal)">USB</div>
+          <div class="anatomy-cell-label">Vector de infección<br>primario</div>
+        </div>
+        <div class="anatomy-cell">
+          <div class="anatomy-cell-icon"><i class="ti ti-certificate" style="color:var(--ice)"></i></div>
+          <div class="anatomy-cell-num" style="color:var(--ice)">2</div>
+          <div class="anatomy-cell-label">Certificados digitales<br>robados (Realtek, JMicron)</div>
+        </div>
+        <div class="anatomy-cell">
+          <div class="anatomy-cell-icon"><i class="ti ti-rotate" style="color:var(--red)"></i></div>
+          <div class="anatomy-cell-num" style="color:var(--red)">1.410Hz</div>
+          <div class="anatomy-cell-label">Sobrevelocidad forzada<br>(normal: 807–1.064Hz)</div>
+        </div>
+        <div class="anatomy-cell">
+          <div class="anatomy-cell-icon"><i class="ti ti-eye-off" style="color:var(--amber)"></i></div>
+          <div class="anatomy-cell-num" style="color:var(--amber)">Rootkit</div>
+          <div class="anatomy-cell-label">Ocultaba anomalías<br>a los operadores</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Timeline -->
+    <div class="grid-2 reveal" style="gap:2rem;">
+      <div>
+        <div class="section-eyebrow" style="margin-bottom:1.25rem;">Línea de Tiempo</div>
+        <div class="timeline">
+          <div class="timeline-item">
+            <div class="timeline-dot"></div>
+            <div class="timeline-date">2005–2007</div>
+            <div class="timeline-title">Desarrollo inicial</div>
+            <div class="timeline-desc">Actores estatales diseñan y prueban el malware durante años, reflejando recursos extraordinarios.</div>
+          </div>
+          <div class="timeline-item">
+            <div class="timeline-dot"></div>
+            <div class="timeline-date">Marzo 2010</div>
+            <div class="timeline-title">Versión más sofisticada desplegada</div>
+            <div class="timeline-desc">La variante definitiva es distribuida en sistemas industriales iraníes mediante memorias USB infectadas.</div>
+          </div>
+          <div class="timeline-item">
+            <div class="timeline-dot"></div>
+            <div class="timeline-date">Junio 2010</div>
+            <div class="timeline-title">Descubrimiento público</div>
+            <div class="timeline-desc">VirusBlokAda identifica el malware por primera vez. Symantec publica el análisis técnico completo en agosto.</div>
+          </div>
+          <div class="timeline-item">
+            <div class="timeline-dot"></div>
+            <div class="timeline-date">Noviembre 2010</div>
+            <div class="timeline-title">Confirmación del daño</div>
+            <div class="timeline-desc">Reportes internacionales confirman la destrucción masiva de ~1.000 centrifugadoras en Natanz.</div>
+          </div>
+          <div class="timeline-item">
+            <div class="timeline-dot"></div>
+            <div class="timeline-date">Junio 2012</div>
+            <div class="timeline-title">Atribución: Operación Juegos Olímpicos</div>
+            <div class="timeline-desc">The New York Times revela que Stuxnet fue desarrollado por EE.UU. e Israel como acción encubierta.</div>
+          </div>
+          <div class="timeline-item">
+            <div class="timeline-dot" style="border-color:var(--teal)"></div>
+            <div class="timeline-date">2013–Presente</div>
+            <div class="timeline-title">Era post-Stuxnet</div>
+            <div class="timeline-desc">Proliferación de ciberarmas: Flame, Duqu, Industroyer, Triton. Reformas regulatorias globales aceleradas.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Expandable concept cards -->
+      <div>
+        <div class="section-eyebrow" style="margin-bottom:1.25rem;">Conceptos Marco</div>
+
+        <div class="card expandable reveal" style="margin-bottom:0.75rem;" onclick="toggleExpand(this)">
+          <div class="expand-header">
+            <div>
+              <div class="card-icon" style="background:var(--red-dim); color:var(--red); width:32px; height:32px; display:inline-flex; margin:0 8px 0 0; font-size:16px; border-radius:6px;">
+                <i class="ti ti-cpu-2"></i>
+              </div>
+              <span class="card-title" style="display:inline; font-size:13px;">Ciberseguridad Industrial (ICS/SCADA)</span>
+            </div>
+            <div class="expand-toggle"><i class="ti ti-plus"></i></div>
+          </div>
+          <div class="expand-body">
+            <div class="divider" style="margin:0.75rem 0 0.75rem;"></div>
+            <p class="card-text">Los Sistemas de Control Industrial (ICS) incluyen tecnologías SCADA y PLC que automatizan procesos críticos. Tradicionalmente aislados de redes externas, Stuxnet demostró que incluso estos sistemas son vulnerables mediante vectores alternativos como USB infectados. El ataque amplió permanentemente el enfoque de la ciberseguridad hacia entornos físico-digitales.</p>
+          </div>
+        </div>
+
+        <div class="card expandable reveal reveal-delay-1" style="margin-bottom:0.75rem;" onclick="toggleExpand(this)">
+          <div class="expand-header">
+            <div>
+              <div class="card-icon" style="background:rgba(245,166,35,0.1); color:var(--amber); width:32px; height:32px; display:inline-flex; margin:0 8px 0 0; font-size:16px; border-radius:6px;">
+                <i class="ti ti-virus"></i>
+              </div>
+              <span class="card-title" style="display:inline; font-size:13px;">APT — Amenazas Persistentes Avanzadas</span>
+            </div>
+            <div class="expand-toggle"><i class="ti ti-plus"></i></div>
+          </div>
+          <div class="expand-body">
+            <div class="divider" style="margin:0.75rem 0 0.75rem;"></div>
+            <p class="card-text">Las APT son ataques dirigidos, planificados y ejecutados por actores con recursos significativos —generalmente estados o grupos patrocinados estatalmente. Se caracterizan por permanecer ocultos durante meses. Stuxnet es el caso pionero: combinó 4 zero-days y certificados robados para mantenerse indetectado mientras dañaba centrifugadoras.</p>
+          </div>
+        </div>
+
+        <div class="card expandable reveal reveal-delay-2" style="margin-bottom:0.75rem;" onclick="toggleExpand(this)">
+          <div class="expand-header">
+            <div>
+              <div class="card-icon" style="background:rgba(0,201,167,0.1); color:var(--teal); width:32px; height:32px; display:inline-flex; margin:0 8px 0 0; font-size:16px; border-radius:6px;">
+                <i class="ti ti-building-factory-2"></i>
+              </div>
+              <span class="card-title" style="display:inline; font-size:13px;">Infraestructura Crítica Vulnerable</span>
+            </div>
+            <div class="expand-toggle"><i class="ti ti-plus"></i></div>
+          </div>
+          <div class="expand-body">
+            <div class="divider" style="margin:0.75rem 0 0.75rem;"></div>
+            <p class="card-text">Plantas energéticas, sistemas de agua, transporte e industrias estratégicas son infraestructuras cuya interrupción genera consecuencias económicas, sociales y políticas masivas. El caso Stuxnet demostró que pueden ser atacadas mediante ciberataques dirigidos, forzando un replanteamiento total de los modelos de seguridad industrial a nivel global.</p>
+          </div>
+        </div>
+
+        <div class="card expandable reveal reveal-delay-3" onclick="toggleExpand(this)">
+          <div class="expand-header">
+            <div>
+              <div class="card-icon" style="background:rgba(168,212,240,0.1); color:var(--ice); width:32px; height:32px; display:inline-flex; margin:0 8px 0 0; font-size:16px; border-radius:6px;">
+                <i class="ti ti-layers-intersect"></i>
+              </div>
+              <span class="card-title" style="display:inline; font-size:13px;">Defensa en Profundidad</span>
+            </div>
+            <div class="expand-toggle"><i class="ti ti-plus"></i></div>
+          </div>
+          <div class="expand-body">
+            <div class="divider" style="margin:0.75rem 0 0.75rem;"></div>
+            <p class="card-text">El modelo de seguridad más relevante en entornos industriales: múltiples capas de controles físicos, lógicos y de red. La efectividad de Stuxnet se debió parcialmente a la ausencia de segmentación adecuada y a vulnerabilidades no corregidas en los sistemas de Natanz. Este caso validó empíricamente la importancia de aplicar este modelo integralmente.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Importance -->
+    <div class="reveal" style="margin-top:2rem;">
+      <div class="section-eyebrow" style="margin-bottom:1rem;">¿Por qué importa este problema?</div>
+      <div class="grid-3">
+        <div class="card">
+          <div class="card-icon" style="background:var(--red-dim); color:var(--red);">
+            <i class="ti ti-flask"></i>
+          </div>
+          <div class="card-title">Científica</div>
+          <div class="card-text">Primer caso documentado de ciberataque con daño físico confirmado. Punto de inflexión en la historia de la ciberseguridad y la guerra cibernética.</div>
+        </div>
+        <div class="card">
+          <div class="card-icon" style="background:rgba(245,166,35,0.1); color:var(--amber);">
+            <i class="ti ti-shield-check"></i>
+          </div>
+          <div class="card-title">Práctica</div>
+          <div class="card-text">Permite identificar patrones de ataque reutilizables en formas modificadas, esencial para fortalecer marcos regulatorios y protocolos de respuesta a incidentes.</div>
+        </div>
+        <div class="card">
+          <div class="card-icon" style="background:rgba(0,201,167,0.1); color:var(--teal);">
+            <i class="ti ti-world"></i>
+          </div>
+          <div class="card-title">Geopolítica</div>
+          <div class="card-text">Inauguró el ciberespacio como quinto dominio de operaciones militares, transformando la seguridad nacional más allá del campo informático.</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ═══════════════════════════════
+     SECTION 2 — METODOLOGÍA
+══════════════════════════════════ -->
+<section id="metodologia" class="section">
+  <div class="container">
+
+    <div class="reveal">
+      <div class="section-eyebrow">02 · Metodología</div>
+      <h2 class="section-title">Revisión Sistemática<br><span style="color:var(--teal)">con Protocolo PRISMA</span></h2>
+      <p class="section-subtitle">
+        Investigación de diseño no experimental con enfoque mixto. Se aplicó el protocolo PRISMA
+        para garantizar la transparencia, reproducibilidad y rigor metodológico en la selección y
+        análisis de 35 fuentes especializadas.
+      </p>
+    </div>
+
+    <!-- Approach cards -->
+    <div class="grid-3 reveal" style="margin-bottom:2.5rem;">
+      <div class="card">
+        <div class="card-icon" style="background:rgba(232,41,74,0.1); color:var(--red);">
+          <i class="ti ti-git-merge"></i>
+        </div>
+        <div class="card-title">Enfoque Mixto</div>
+        <div class="card-text">Cualitativo: características técnicas, actores y contexto geopolítico. Cuantitativo: centrifugadoras destruidas, sistemas infectados, países afectados.</div>
+        <div style="margin-top:0.75rem; display:flex; gap:4px; flex-wrap:wrap;">
+          <span class="tag tag-red">Cualitativo</span>
+          <span class="tag tag-steel">Cuantitativo</span>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-icon" style="background:rgba(0,201,167,0.1); color:var(--teal);">
+          <i class="ti ti-chart-dots"></i>
+        </div>
+        <div class="card-title">Alcance Explicativo</div>
+        <div class="card-text">No solo describe el ataque, sino que explica causas, mecanismos y consecuencias, comprendiendo cómo transformó la percepción global de la ciberseguridad.</div>
+        <div style="margin-top:0.75rem;">
+          <span class="tag tag-teal">No Experimental</span>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-icon" style="background:rgba(168,212,240,0.1); color:var(--ice);">
+          <i class="ti ti-file-search"></i>
+        </div>
+        <div class="card-title">Revisión Documental</div>
+        <div class="card-text">Artículos científicos, informes técnicos de firmas especializadas (Symantec, ESET, Kaspersky), libros y reportes institucionales (ENISA, NIST).</div>
+        <div style="margin-top:0.75rem;">
+          <span class="tag tag-steel">35 documentos</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- PRISMA Flow -->
+    <div class="reveal" style="margin-bottom:2.5rem;">
+      <div class="section-eyebrow" style="margin-bottom:1.25rem;">Diagrama de Flujo PRISMA</div>
+      <div class="prisma-flow" id="prismaFlow">
+
+        <div class="prisma-step" onclick="activatePrismaStep(this)">
+          <div class="prisma-step-num">1</div>
+          <div class="prisma-step-content">
+            <div class="prisma-step-phase">Fase 1</div>
+            <div class="prisma-step-title">Identificación</div>
+            <div class="prisma-step-desc">Búsqueda sistemática en Scopus, Web of Science, IEEE Xplore, Google Scholar, ACM Digital Library, SciELO, Dialnet y repositorios especializados (Symantec, ESET, Kaspersky). Ecuaciones con operadores booleanos AND/OR/NOT.</div>
+          </div>
+          <div class="prisma-step-count">325<small>registros iniciales</small></div>
+        </div>
+
+        <div class="prisma-step" onclick="activatePrismaStep(this)">
+          <div class="prisma-step-num">2</div>
+          <div class="prisma-step-content">
+            <div class="prisma-step-phase">Fase 2</div>
+            <div class="prisma-step-title">Cribado</div>
+            <div class="prisma-step-desc">Eliminación de duplicados y revisión de títulos y resúmenes. Se aplicaron los criterios de inclusión y exclusión definidos. Idiomas: español e inglés. Período: 2010–2024.</div>
+          </div>
+          <div class="prisma-step-count">87<small>tras filtro inicial</small></div>
+        </div>
+
+        <div class="prisma-step" onclick="activatePrismaStep(this)">
+          <div class="prisma-step-num">3</div>
+          <div class="prisma-step-content">
+            <div class="prisma-step-phase">Fase 3</div>
+            <div class="prisma-step-title">Elegibilidad</div>
+            <div class="prisma-step-desc">Lectura completa de los 87 documentos preseleccionados. Verificación de alineación con objetivos, calidad de fuentes primarias y profundidad técnica. Se excluyeron 52 documentos por insuficiente pertinencia.</div>
+          </div>
+          <div class="prisma-step-count">52<small>excluidos en esta fase</small></div>
+        </div>
+
+        <div class="prisma-step active-step" onclick="activatePrismaStep(this)">
+          <div class="prisma-step-num">4</div>
+          <div class="prisma-step-content">
+            <div class="prisma-step-phase">Fase 4 — Incluidos</div>
+            <div class="prisma-step-title">Muestra Final</div>
+            <div class="prisma-step-desc">35 documentos que cumplieron todos los criterios: 18 artículos científicos, 10 informes técnicos, 4 libros/capítulos, 3 reportes institucionales. Analizados con matriz documental estructurada.</div>
+          </div>
+          <div class="prisma-step-count" style="color:var(--teal)">35<small>documentos finales</small></div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Criteria -->
+    <div class="reveal" style="margin-bottom:2.5rem;">
+      <div class="section-eyebrow" style="margin-bottom:1.25rem;">Criterios de Inclusión y Exclusión</div>
+      <div class="criteria-grid">
+        <div class="criteria-col">
+          <div class="criteria-header" style="color:var(--teal)">
+            <i class="ti ti-circle-check" style="margin-right:6px;"></i>Criterios de Inclusión
+          </div>
+          <div class="criteria-item">
+            <i class="ti ti-check" style="color:var(--teal)"></i>
+            Publicaciones en español o inglés (2010–2024)
+          </div>
+          <div class="criteria-item">
+            <i class="ti ti-check" style="color:var(--teal)"></i>
+            Fuentes indexadas en bases de datos académicas reconocidas
+          </div>
+          <div class="criteria-item">
+            <i class="ti ti-check" style="color:var(--teal)"></i>
+            Documentos que aborden directamente el caso Stuxnet
+          </div>
+          <div class="criteria-item">
+            <i class="ti ti-check" style="color:var(--teal)"></i>
+            Informes técnicos de empresas de ciberseguridad verificadas
+          </div>
+          <div class="criteria-item">
+            <i class="ti ti-check" style="color:var(--teal)"></i>
+            Publicaciones con metodología y fuentes primarias identificables
+          </div>
+        </div>
+        <div class="criteria-col">
+          <div class="criteria-header" style="color:var(--red)">
+            <i class="ti ti-circle-x" style="margin-right:6px;"></i>Criterios de Exclusión
+          </div>
+          <div class="criteria-item">
+            <i class="ti ti-x" style="color:var(--red)"></i>
+            Documentos en idiomas distintos al español o inglés
+          </div>
+          <div class="criteria-item">
+            <i class="ti ti-x" style="color:var(--red)"></i>
+            Publicaciones sin respaldo académico o institucional verificable
+          </div>
+          <div class="criteria-item">
+            <i class="ti ti-x" style="color:var(--red)"></i>
+            Documentos sobre malware genérico sin relación directa con Stuxnet
+          </div>
+          <div class="criteria-item">
+            <i class="ti ti-x" style="color:var(--red)"></i>
+            Artículos de opinión o blogs sin base empírica
+          </div>
+          <div class="criteria-item">
+            <i class="ti ti-x" style="color:var(--red)"></i>
+            Contenidos con sesgos políticos no sustentados en evidencia técnica
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Variables & Search -->
+    <div class="grid-2 reveal" style="gap:1.5rem;">
+      <div>
+        <div class="section-eyebrow" style="margin-bottom:1rem;">Variables de Investigación</div>
+        <div class="variable-card" style="margin-bottom:1rem;">
+          <div class="variable-header" style="border-color:var(--red-glow);">
+            <div style="width:8px; height:8px; border-radius:50%; background:var(--red); box-shadow:0 0 8px var(--red);"></div>
+            <div>
+              <div class="variable-label" style="color:var(--red);">Variable 1</div>
+              <div style="font-family:var(--font-h); font-size:14px; font-weight:700;">Ataque Cibernético (Stuxnet)</div>
+            </div>
+          </div>
+          <div class="variable-body">
+            <p style="font-size:12px; color:var(--steel); line-height:1.65; margin-bottom:0.75rem;">Software malicioso diseñado específicamente para infiltrarse en sistemas SCADA y alterar su funcionamiento, capaz de producir daños físicos en infraestructuras críticas.</p>
+            <div style="display:flex; flex-wrap:wrap; gap:4px;">
+              <span class="tag tag-red">Origen</span>
+              <span class="tag tag-red">Propagación</span>
+              <span class="tag tag-red">Zero-days</span>
+              <span class="tag tag-red">Mecanismos</span>
+            </div>
+          </div>
+        </div>
+        <div class="variable-card">
+          <div class="variable-header" style="border-color:rgba(0,201,167,0.3);">
+            <div style="width:8px; height:8px; border-radius:50%; background:var(--teal); box-shadow:0 0 8px var(--teal);"></div>
+            <div>
+              <div class="variable-label" style="color:var(--teal);">Variable 2</div>
+              <div style="font-family:var(--font-h); font-size:14px; font-weight:700;">Impacto en Infraestructura Crítica</div>
+            </div>
+          </div>
+          <div class="variable-body">
+            <p style="font-size:12px; color:var(--steel); line-height:1.65; margin-bottom:0.75rem;">Consecuencias operativas, tecnológicas y de seguridad generadas por el ataque sobre instalaciones estratégicas iraníes y en el ámbito global de la ciberseguridad.</p>
+            <div style="display:flex; flex-wrap:wrap; gap:4px;">
+              <span class="tag tag-teal">Daño físico</span>
+              <span class="tag tag-teal">Operativo</span>
+              <span class="tag tag-teal">Económico</span>
+              <span class="tag tag-teal">Políticas</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-eyebrow" style="margin-bottom:1rem;">Estrategia de Búsqueda</div>
+        <p style="font-size:13px; color:var(--steel); margin-bottom:1rem; line-height:1.65;">
+          Ecuaciones con operadores booleanos diseñadas para maximizar precisión y minimizar ruido documental:
+        </p>
+        <div class="search-query">"Stuxnet" AND "SCADA" AND "critical infrastructure"</div>
+        <div class="search-query">"Stuxnet" AND "PLC" AND "industrial control systems"</div>
+        <div class="search-query">"Stuxnet" AND "zero-day vulnerabilities" AND "cyberweapon"</div>
+        <div class="search-query">"APT" AND "industrial malware" AND "Iran nuclear"</div>
+        <div class="search-query">"ciberataque" AND "infraestructura crítica" AND "Stuxnet"</div>
+        <div style="margin-top:1rem; padding:0.75rem; background:rgba(0,201,167,0.06); border:1px solid rgba(0,201,167,0.2); border-radius:var(--radius);">
+          <div style="font-family:var(--font-m); font-size:10px; letter-spacing:2px; text-transform:uppercase; color:var(--teal); margin-bottom:4px;">Instrumento de Recolección</div>
+          <div style="font-size:12px; color:var(--steel); line-height:1.6;">Matriz de análisis documental con: Autor/año · Objetivo · Características del ataque · Vulnerabilidades · Impacto · Conclusiones · Calidad de fuente</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ═══════════════════════════════
+     SECTION 3 — RESULTADOS
+══════════════════════════════════ -->
+<section id="resultados" class="section">
+  <div class="container">
+
+    <div class="reveal">
+      <div class="section-eyebrow">03 · Resultados Clave</div>
+      <h2 class="section-title">Hallazgos e <span style="color:var(--amber)">Impacto Global</span></h2>
+      <p class="section-subtitle">
+        Los 35 documentos analizados revelan un panorama contundente: Stuxnet redefinió los límites de la guerra,
+        demostró vulnerabilidades sistémicas en infraestructuras críticas y catalizó una transformación global
+        sin precedentes en ciberseguridad industrial.
+      </p>
+    </div>
+
+    <!-- Counter grid -->
+    <div class="grid-4 reveal" style="margin-bottom:2.5rem;">
+      <div class="counter-card">
+        <div class="counter-glow" style="background:radial-gradient(ellipse at center, rgba(232,41,74,0.06) 0%, transparent 70%);"></div>
+        <div class="counter-num" style="color:var(--red);" data-target="1000" data-prefix="~" data-suffix="">0</div>
+        <div class="counter-desc">centrifugadoras destruidas en Natanz, Irán</div>
+      </div>
+      <div class="counter-card">
+        <div class="counter-glow" style="background:radial-gradient(ellipse at center, rgba(245,166,35,0.06) 0%, transparent 70%);"></div>
+        <div class="counter-num" style="color:var(--amber);" data-target="100000" data-prefix="" data-suffix="+">0</div>
+        <div class="counter-desc">sistemas infectados globalmente en 155 países</div>
+      </div>
+      <div class="counter-card">
+        <div class="counter-glow" style="background:radial-gradient(ellipse at center, rgba(0,201,167,0.06) 0%, transparent 70%);"></div>
+        <div class="counter-num" style="color:var(--teal);" data-target="60" data-prefix="" data-suffix="%">0</div>
+        <div class="counter-desc">de los sistemas infectados eran iraníes</div>
+      </div>
+      <div class="counter-card">
+        <div class="counter-glow" style="background:radial-gradient(ellipse at center, rgba(168,212,240,0.06) 0%, transparent 70%);"></div>
+        <div class="counter-num" style="color:var(--ice);" data-target="300" data-prefix="" data-suffix="%">0</div>
+        <div class="counter-desc">incremento en inversión global en seguridad OT tras 2010</div>
+      </div>
+    </div>
+
+    <!-- Impact table + bar chart -->
+    <div class="grid-2 reveal" style="gap:1.5rem; margin-bottom:2.5rem; align-items:start;">
+      <div>
+        <div class="section-eyebrow" style="margin-bottom:1rem;">Impacto Multidimensional</div>
+        <table class="impact-table">
+          <thead>
+            <tr>
+              <th>Dimensión</th>
+              <th>Magnitud</th>
+              <th>Descripción</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Daño físico</td>
+              <td><span class="badge-value">~1.000 unit.</span></td>
+              <td>Centrifugadoras destruidas o gravemente dañadas</td>
+            </tr>
+            <tr>
+              <td>Retraso nuclear</td>
+              <td><span class="badge-value">18–24 meses</span></td>
+              <td>Retraso estimado en el programa de enriquecimiento iraní</td>
+            </tr>
+            <tr>
+              <td>Propagación global</td>
+              <td><span class="badge-value">155 países</span></td>
+              <td>Alcance geográfico de la infección (payload activo solo en Siemens)</td>
+            </tr>
+            <tr>
+              <td>Complejidad</td>
+              <td><span class="badge-value">4 zero-days</span></td>
+              <td>Número sin precedente en un solo malware hasta esa fecha</td>
+            </tr>
+            <tr>
+              <td>Costo desarrollo</td>
+              <td><span class="badge-value">$10M+ USD</span></td>
+              <td>Estimación basada en sofisticación técnica requerida</td>
+            </tr>
+            <tr>
+              <td>Mercado OT/ICS</td>
+              <td><span class="badge-value" style="color:var(--teal); border-color:rgba(0,201,167,0.3);">$15B USD</span></td>
+              <td>Valor del mercado de seguridad OT en 2024 (desde $500M en 2010)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div>
+        <div class="section-eyebrow" style="margin-bottom:1rem;">Evolución del Impacto Post-Stuxnet</div>
+        <div class="bar-chart" id="barChart">
+          <div class="bar-item">
+            <div class="bar-label">Ciberarmas industriales</div>
+            <div class="bar-track"><div class="bar-fill" style="background:var(--red);" data-width="95"></div></div>
+            <div class="bar-value" style="color:var(--red)">95%</div>
+          </div>
+          <div class="bar-item">
+            <div class="bar-label">Nuevas políticas ICS</div>
+            <div class="bar-track"><div class="bar-fill" style="background:var(--amber);" data-width="88"></div></div>
+            <div class="bar-value" style="color:var(--amber)">88%</div>
+          </div>
+          <div class="bar-item">
+            <div class="bar-label">Inversión en OT/ICS</div>
+            <div class="bar-track"><div class="bar-fill" style="background:var(--teal);" data-width="82"></div></div>
+            <div class="bar-value" style="color:var(--teal)">82%</div>
+          </div>
+          <div class="bar-item">
+            <div class="bar-label">Equipos ICS-CERT</div>
+            <div class="bar-track"><div class="bar-fill" style="background:var(--ice);" data-width="75"></div></div>
+            <div class="bar-value" style="color:var(--ice)">75%</div>
+          </div>
+          <div class="bar-item">
+            <div class="bar-label">Acuerdos bilaterales</div>
+            <div class="bar-track"><div class="bar-fill" style="background:var(--steel);" data-width="60"></div></div>
+            <div class="bar-value" style="color:var(--steel)">60%</div>
+          </div>
+          <div class="bar-item">
+            <div class="bar-label">Conciencia pública</div>
+            <div class="bar-track"><div class="bar-fill" style="background:var(--dim);" data-width="45"></div></div>
+            <div class="bar-value" style="color:var(--steel)">45%</div>
+          </div>
+        </div>
+        <p style="font-size:11px; color:var(--dim); margin-top:1rem; font-family:var(--font-m);">
+          * Escala relativa al impacto percibido en la literatura revisada (n=35)
+        </p>
+      </div>
+    </div>
+
+    <!-- Hallazgos -->
+    <div class="reveal" style="margin-bottom:2.5rem;">
+      <div class="section-eyebrow" style="margin-bottom:1.25rem;">Hallazgos Clave — Los 7 Más Relevantes</div>
+      <div id="findingsList">
+        <div class="finding-item" onclick="toggleFinding(this)">
+          <div class="finding-num">H1</div>
+          <div class="finding-content">
+            <div class="finding-title">Primera ciberarma industrial confirmada de la historia</div>
+            <div class="finding-desc">Stuxnet representó un cambio de paradigma: demostró que un software podía cruzar la barrera física para destruir infraestructura real, redefiniendo el concepto de guerra en el siglo XXI.</div>
+          </div>
+          <span class="tag tag-red" style="align-self:flex-start; flex-shrink:0;">Disruptivo</span>
+        </div>
+        <div class="finding-item" onclick="toggleFinding(this)">
+          <div class="finding-num">H2</div>
+          <div class="finding-content">
+            <div class="finding-title">Cuatro zero-days simultáneos — un récord sin precedente</div>
+            <div class="finding-desc">Combinar 4 vulnerabilidades desconocidas (MS10-046, MS10-061, MS10-073, MS10-092) en un solo malware evidenció la disponibilidad de recursos extraordinarios solo al alcance de estados soberanos.</div>
+          </div>
+          <span class="tag tag-amber" style="align-self:flex-start; flex-shrink:0;">Técnico</span>
+        </div>
+        <div class="finding-item" onclick="toggleFinding(this)">
+          <div class="finding-num">H3</div>
+          <div class="finding-content">
+            <div class="finding-title">Certificados robados: evasión total de sistemas antivirus</div>
+            <div class="finding-desc">Los certificados robados de Realtek y JMicron Technology permitieron al malware presentarse como software legítimo durante meses, demostrando las limitaciones críticas de la detección basada únicamente en firmas.</div>
+          </div>
+          <span class="tag tag-amber" style="align-self:flex-start; flex-shrink:0;">Técnico</span>
+        </div>
+        <div class="finding-item" onclick="toggleFinding(this)">
+          <div class="finding-num">H4</div>
+          <div class="finding-content">
+            <div class="finding-title">60% de infecciones en Irán confirma ataque dirigido</div>
+            <div class="finding-desc">Aunque el malware se propagó a 155 países e infectó +100.000 sistemas, su payload destructivo solo se activaba en configuraciones específicas de Siemens, confirmando su diseño ultrapreciso.</div>
+          </div>
+          <span class="tag tag-teal" style="align-self:flex-start; flex-shrink:0;">Geopolítico</span>
+        </div>
+        <div class="finding-item" onclick="toggleFinding(this)">
+          <div class="finding-num">H5</div>
+          <div class="finding-content">
+            <div class="finding-title">Stuxnet legitimó el ciberespacio como dominio de guerra</div>
+            <div class="finding-desc">Sentó el precedente que impulsó a la OTAN a reconocer formalmente el ciberespacio como quinto dominio de operaciones militares en 2016, inaugurando la era de la ciberguerra institucionalizada.</div>
+          </div>
+          <span class="tag tag-teal" style="align-self:flex-start; flex-shrink:0;">Político</span>
+        </div>
+        <div class="finding-item" onclick="toggleFinding(this)">
+          <div class="finding-num">H6</div>
+          <div class="finding-content">
+            <div class="finding-title">Manipulación invisible: operadores nunca notaron el ataque</div>
+            <div class="finding-desc">El rootkit enviaba lecturas falsas de normalidad (807–1.064Hz) mientras forzaba sobrevelocidades (1.410Hz) o paradas abruptas (2Hz), causando un desgaste imposible de diagnosticar sin inspección física.</div>
+          </div>
+          <span class="tag tag-red" style="align-self:flex-start; flex-shrink:0;">Crítico</span>
+        </div>
+        <div class="finding-item" onclick="toggleFinding(this)">
+          <div class="finding-num">H7</div>
+          <div class="finding-content">
+            <div class="finding-title">Mercado de seguridad OT: de $500M a $15B en 14 años</div>
+            <div class="finding-desc">El incremento del 300% en inversión global en ciberseguridad industrial en los 5 años posteriores a su descubrimiento transformó radicalmente el sector, creando un mercado que alcanzó $15B USD en 2024.</div>
+          </div>
+          <span class="tag tag-steel" style="align-self:flex-start; flex-shrink:0;">Económico</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- DOFA -->
+    <div class="reveal" style="margin-bottom:2.5rem;">
+      <div class="section-eyebrow" style="margin-bottom:1.25rem;">Análisis DOFA — Ciberseguridad Industrial Post-Stuxnet</div>
+      <div class="dofa-grid">
+        <div class="dofa-cell">
+          <div class="dofa-cell-header" style="color:var(--teal);">
+            <i class="ti ti-star"></i> Fortalezas
+          </div>
+          <div class="dofa-item"><i class="ti ti-check-circle" style="color:var(--teal)"></i>Conocimiento técnico invaluable sobre vectores de ataque ICS</div>
+          <div class="dofa-item"><i class="ti ti-check-circle" style="color:var(--teal)"></i>Motivó el desarrollo de herramientas forenses para entornos OT</div>
+          <div class="dofa-item"><i class="ti ti-check-circle" style="color:var(--teal)"></i>Generó una comunidad de investigadores especializados en seguridad industrial</div>
+        </div>
+        <div class="dofa-cell">
+          <div class="dofa-cell-header" style="color:var(--ice);">
+            <i class="ti ti-trending-up"></i> Oportunidades
+          </div>
+          <div class="dofa-item"><i class="ti ti-check-circle" style="color:var(--ice)"></i>Marcos de seguridad más robustos para ICS/SCADA (NIST CSF, NIS)</div>
+          <div class="dofa-item"><i class="ti ti-check-circle" style="color:var(--ice)"></i>Colaboración internacional acelerada en ciberseguridad industrial</div>
+          <div class="dofa-item"><i class="ti ti-check-circle" style="color:var(--ice)"></i>Expansión del mercado de soluciones de seguridad OT/ICS</div>
+        </div>
+        <div class="dofa-cell">
+          <div class="dofa-cell-header" style="color:var(--amber);">
+            <i class="ti ti-alert-circle"></i> Debilidades
+          </div>
+          <div class="dofa-item"><i class="ti ti-alert-circle" style="color:var(--amber)"></i>Sistemas SCADA y PLC legacy sin actualizaciones de seguridad</div>
+          <div class="dofa-item"><i class="ti ti-alert-circle" style="color:var(--amber)"></i>Convergencia IT/OT amplía superficie de ataque sin controles</div>
+          <div class="dofa-item"><i class="ti ti-alert-circle" style="color:var(--amber)"></i>Escasez global de profesionales en seguridad industrial</div>
+        </div>
+        <div class="dofa-cell">
+          <div class="dofa-cell-header" style="color:var(--red);">
+            <i class="ti ti-skull"></i> Amenazas
+          </div>
+          <div class="dofa-item"><i class="ti ti-alert-triangle" style="color:var(--red)"></i>Proliferación: Flame, Duqu, Industroyer, Triton/TRISIS</div>
+          <div class="dofa-item"><i class="ti ti-alert-triangle" style="color:var(--red)"></i>Integración de IIoT sin medidas de seguridad adecuadas</div>
+          <div class="dofa-item"><i class="ti ti-alert-triangle" style="color:var(--red)"></i>Escalada del ciberespionaje y la ciberguerra entre estados</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Conclusions -->
+    <div class="reveal">
+      <div class="section-eyebrow" style="margin-bottom:1.25rem;">Conclusiones</div>
+      <div class="conclusion-item" style="border-left-color:var(--red);">
+        <div style="position:absolute; left:0; top:0; bottom:0; width:3px; background:var(--red);"></div>
+        <div class="conclusion-oe" style="color:var(--red);">OE1 · Características técnicas</div>
+        <div class="conclusion-text">Stuxnet explotó <span class="hl-red">4 zero-days simultáneos</span>, utilizó certificados robados de Realtek y JMicron, e implementó un rootkit que enmascaraba el comportamiento anómalo de los PLC. Este nivel de planificación solo puede atribuirse a actores estatales con capacidades técnicas y financieras excepcionales. Demostró que los sistemas ICS, incluso con air-gap, son comprometibles mediante vectores alternativos como USB.</div>
+      </div>
+      <div class="conclusion-item" style="border-left-color:var(--amber);">
+        <div style="position:absolute; left:0; top:0; bottom:0; width:3px; background:var(--amber);"></div>
+        <div class="conclusion-oe" style="color:var(--amber);">OE2 · Impacto en infraestructura crítica</div>
+        <div class="conclusion-text">El impacto fue multidimensional: <span class="hl-amber">~1.000 centrifugadoras destruidas</span>, retraso de 18–24 meses en el programa nuclear iraní, y +100.000 sistemas infectados en 155 países. Las repercusiones geopolíticas generaron una escalada en tensiones internacionales y sentaron el precedente que transformó la concepción de la seguridad nacional en la era digital.</div>
+      </div>
+      <div class="conclusion-item" style="border-left-color:var(--teal);">
+        <div style="position:absolute; left:0; top:0; bottom:0; width:3px; background:var(--teal);"></div>
+        <div class="conclusion-oe" style="color:var(--teal);">OE3 · Evolución de la ciberseguridad</div>
+        <div class="conclusion-text">Stuxnet catalizó el desarrollo de marcos regulatorios específicos (NIST CSF, Directiva NIS UE), la creación de equipos ICS-CERT en múltiples países y el reconocimiento del ciberespacio como quinto dominio militar por la OTAN (2016). El mercado de seguridad OT creció de <span class="hl-teal">$500M a $15B USD</span> en 14 años.</div>
+      </div>
+      <div class="card" style="background:linear-gradient(135deg, rgba(232,41,74,0.05) 0%, rgba(0,0,0,0) 100%); border-color:var(--red-glow); margin-top:0.75rem;">
+        <div style="font-family:var(--font-m); font-size:10px; letter-spacing:2px; text-transform:uppercase; color:var(--red); margin-bottom:0.75rem;">Conclusión General</div>
+        <div style="font-size:14px; color:var(--steel); line-height:1.75;">
+          Stuxnet fue la primera ciberarma industrial confirmada de la historia, capaz de cruzar la barrera entre el mundo digital y el físico para generar consecuencias estratégicas tangibles. La ciberseguridad industrial debe ser tratada como una <span class="hl">prioridad de seguridad nacional</span> en todos los estados modernos, requiriendo un enfoque coordinado entre los sectores público, privado y académico.
+        </div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ═══════════════════════════════
+     FOOTER
+══════════════════════════════════ -->
+<footer class="footer">
+  <div class="footer-title">Palabras Clave</div>
+  <div class="footer-keywords">
+    <span class="tag tag-red">Stuxnet</span>
+    <span class="tag tag-red">Ciberguerra</span>
+    <span class="tag tag-amber">SCADA / ICS</span>
+    <span class="tag tag-amber">Zero-day</span>
+    <span class="tag tag-teal">Infraestructura Crítica</span>
+    <span class="tag tag-teal">APT</span>
+    <span class="tag tag-steel">Seguridad Industrial</span>
+    <span class="tag tag-steel">PLC Siemens</span>
+    <span class="tag tag-steel">Natanz</span>
+    <span class="tag tag-steel">PRISMA</span>
+  </div>
+  <div class="footer-credit">
+    Ana María Godoy Andrade &nbsp;·&nbsp; Juliana Lara &nbsp;·&nbsp; Investigación en Ciberseguridad Industrial · 2024–2025
+  </div>
+</footer>
+
+<!-- ═══════════════════════════════
+     JAVASCRIPT
+══════════════════════════════════ -->
+<script>
+/* ── PROGRESS BAR ──────────────────────────────── */
+window.addEventListener('scroll', () => {
+  const scrollTop    = window.scrollY;
+  const docHeight    = document.documentElement.scrollHeight - window.innerHeight;
+  const scrollPct    = docHeight > 0 ? (scrollTop / docHeight) * 100 : 0;
+  document.getElementById('progress-bar').style.width = scrollPct + '%';
+  updateActiveNav();
+});
+
+/* ── SMOOTH SCROLL & NAV ────────────────────────── */
+function scrollToSection(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function updateActiveNav() {
+  const sections = ['hero','problema','metodologia','resultados'];
+  const navBtns  = document.querySelectorAll('.nav-link');
+  let current = 'hero';
+  sections.forEach(id => {
+    const el = document.getElementById(id);
+    if (el && window.scrollY >= el.offsetTop - 80) current = id;
+  });
+  navBtns.forEach((btn, i) => {
+    btn.classList.toggle('active', sections[i] === current);
+  });
+}
+
+/* ── REVEAL ON SCROLL ───────────────────────────── */
+const revealObserver = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      entry.target.classList.add('visible');
+      // Trigger special animations when revealed
+      if (entry.target.classList.contains('trigger-bars')) animateBars();
+      if (entry.target.classList.contains('trigger-counters')) animateCounters();
+    }
+  });
+}, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
+
+document.querySelectorAll('.reveal').forEach(el => revealObserver.observe(el));
+
+/* ── EXPANDABLE CARDS ───────────────────────────── */
+function toggleExpand(card) {
+  const isOpen = card.classList.contains('open');
+  // Close all
+  document.querySelectorAll('.expandable').forEach(c => c.classList.remove('open'));
+  // Open clicked if it wasn't open
+  if (!isOpen) card.classList.add('open');
+}
+
+/* ── FINDING ITEMS (highlight on click) ─────────── */
+function toggleFinding(item) {
+  item.classList.toggle('active-finding');
+}
+
+/* ── PRISMA STEP HIGHLIGHT ──────────────────────── */
+function activatePrismaStep(step) {
+  document.querySelectorAll('.prisma-step').forEach(s => s.classList.remove('active-step'));
+  step.classList.add('active-step');
+}
+
+/* ── ANIMATED COUNTERS ──────────────────────────── */
+function animateCounters() {
+  document.querySelectorAll('.counter-num[data-target]').forEach(el => {
+    const target = parseInt(el.dataset.target);
+    const prefix = el.dataset.prefix || '';
+    const suffix = el.dataset.suffix || '';
+    const duration = 1600;
+    const start = performance.now();
+
+    function tick(now) {
+      const elapsed = now - start;
+      const progress = Math.min(elapsed / duration, 1);
+      // Ease out cubic
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const current = Math.round(eased * target);
+      // Format large numbers
+      const formatted = current >= 1000
+        ? current.toLocaleString('es-ES')
+        : current.toString();
+      el.textContent = prefix + formatted + suffix;
+      if (progress < 1) requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  });
+}
+
+/* ── BAR CHART ANIMATION ────────────────────────── */
+function animateBars() {
+  document.querySelectorAll('.bar-fill[data-width]').forEach((bar, i) => {
+    setTimeout(() => {
+      bar.style.width = bar.dataset.width + '%';
+    }, i * 120);
+  });
+}
+
+/* ── INTERSECTION OBSERVERS FOR COUNTERS & BARS ── */
+const counterSection = document.querySelector('#resultados .grid-4');
+if (counterSection) {
+  const counterObs = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        animateCounters();
+        counterObs.disconnect();
+      }
+    });
+  }, { threshold: 0.3 });
+  counterObs.observe(counterSection);
+}
+
+const barSection = document.getElementById('barChart');
+if (barSection) {
+  const barObs = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        animateBars();
+        barObs.disconnect();
+      }
+    });
+  }, { threshold: 0.3 });
+  barObs.observe(barSection);
+}
+
+/* ── RADAR CHART (canvas-based) ─────────────────── */
+// (Painted on canvas if element exists)
+
+/* ── INITIAL LOAD REVEALS ───────────────────────── */
+// Trigger hero reveals on load
+window.addEventListener('load', () => {
+  // Slight delay for initial animation
+  setTimeout(() => {
+    document.querySelectorAll('#hero .reveal').forEach((el, i) => {
+      setTimeout(() => el.classList.add('visible'), i * 120);
+    });
+  }, 100);
+});
+
+/* ── KEYBOARD NAVIGATION ────────────────────────── */
+document.addEventListener('keydown', (e) => {
+  const sections = ['hero','problema','metodologia','resultados'];
+  const current  = sections.findIndex(id => {
+    const el = document.getElementById(id);
+    return el && window.scrollY >= el.offsetTop - 100 &&
+           window.scrollY < el.offsetTop - 100 + el.offsetHeight;
+  });
+  if (e.key === 'ArrowDown' && current < sections.length - 1) {
+    e.preventDefault();
+    scrollToSection(sections[current + 1]);
+  }
+  if (e.key === 'ArrowUp' && current > 0) {
+    e.preventDefault();
+    scrollToSection(sections[current - 1]);
+  }
+});
+
+/* ── SUBTLE CARD TILT ON HOVER ──────────────────── */
+document.querySelectorAll('.counter-card').forEach(card => {
+  card.addEventListener('mousemove', (e) => {
+    const rect   = card.getBoundingClientRect();
+    const cx     = rect.left + rect.width / 2;
+    const cy     = rect.top  + rect.height / 2;
+    const dx     = (e.clientX - cx) / (rect.width  / 2);
+    const dy     = (e.clientY - cy) / (rect.height / 2);
+    card.style.transform = `perspective(400px) rotateX(${-dy * 5}deg) rotateY(${dx * 5}deg) translateY(-3px)`;
+  });
+  card.addEventListener('mouseleave', () => {
+    card.style.transform = '';
+  });
+});
+</script>
+
+<!--
+══════════════════════════════════════════════════════════
+  INSTRUCCIONES DE USO
+──────────────────────────────────────────────────────────
+  1. Guarda este archivo como "stuxnet_presentacion.html"
+  2. Ábrelo en cualquier navegador moderno (Chrome, Edge, Firefox, Safari)
+  3. No se requieren dependencias adicionales ni servidor local.
+     Funciona directamente desde el sistema de archivos (file://).
+  4. Requiere conexión a internet solo para cargar las fuentes Google
+     y los iconos Tabler (CDN). Sin internet, el contenido sigue
+     siendo funcional con fuentes del sistema.
+
+  DECISIONES DE DISEÑO:
+  ─────────────────────
+  • Paleta oscura "obsidiana + rojo sangre": refuerza la naturaleza
+    amenazante del tema y crea contraste dramático sin ser agresivo.
+  • Fuente Syne (display) + Source Code Pro (monoespaciada):
+    combina elegancia académica con estética técnica/militar.
+  • Grid con líneas sutiles animadas en el hero: evoca pantallas
+    de radar o sistemas de monitoreo industrial.
+  • Animaciones de entrada con intersection observer: el contenido
+    aparece al hacer scroll, creando ritmo narrativo.
+  • Contadores animados: convierten los datos más impactantes
+    en momentos visuales memorables.
+  • Cards expandibles para conceptos: reducen carga cognitiva
+    manteniendo toda la información disponible.
+  • Diagrama PRISMA interactivo: hace visible el rigor metodológico
+    de forma intuitiva sin necesidad de leer el texto.
+══════════════════════════════════════════════════════════
+-->
+</body>
+</html>
+		
